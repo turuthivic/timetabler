@@ -17,9 +17,7 @@ function App() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-8">
       <div className="bg-white rounded-lg shadow-xl p-8 max-w-2xl w-full">
-        <h1 className="text-4xl font-bold text-gray-800 mb-4">
-          Timetabler
-        </h1>
+        <h1 className="text-4xl font-bold text-gray-800 mb-4">Timetabler</h1>
         <p className="text-xl text-gray-600 mb-6">
           Kenyan High School Timetabling Software
         </p>
