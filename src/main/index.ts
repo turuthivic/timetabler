@@ -5,6 +5,8 @@
 
 import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
+import { initDatabase, closeDatabase } from './database/index.js';
+import { registerDatabaseHandlers } from './ipc/database-handlers.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -43,6 +45,12 @@ ipcMain.handle('hello', async () => {
 
 // App lifecycle events
 app.whenReady().then(() => {
+  // Initialize database
+  initDatabase();
+
+  // Register all IPC handlers for database operations
+  registerDatabaseHandlers();
+
   createWindow();
 
   app.on('activate', () => {
@@ -58,6 +66,10 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+app.on('will-quit', () => {
+  closeDatabase();
 });
 
 // Handle any uncaught exceptions
