@@ -1,13 +1,13 @@
 /**
  * Database connection management.
- * Uses bun:sqlite for synchronous SQLite access.
+ * Uses better-sqlite3 for synchronous SQLite access (compatible with both Bun and Node.js/Electron).
  */
 
-import { Database } from 'bun:sqlite';
+import Database from 'better-sqlite3';
 import path from 'path';
 import { SCHEMA_SQL } from './schema.js';
 
-let db: Database | null = null;
+let db: Database.Database | null = null;
 
 /**
  * Get the path for the database file.
@@ -30,11 +30,11 @@ export function getDatabasePath(customPath?: string): string {
  * Creates the database file and schema if they don't exist.
  * Used inside Electron main process.
  */
-export function initDatabase(dbPath?: string): Database {
+export function initDatabase(dbPath?: string): Database.Database {
   if (db) return db;
 
   const resolvedPath = dbPath ?? getDatabasePath();
-  db = new Database(resolvedPath, { create: true });
+  db = new Database(resolvedPath);
 
   // Enable WAL mode for better concurrent performance
   db.exec('PRAGMA journal_mode = WAL');
@@ -51,8 +51,8 @@ export function initDatabase(dbPath?: string): Database {
  * Initialize a database connection without Electron app dependency.
  * Used for testing and CLI scripts.
  */
-export function initDatabaseDirect(dbPath: string): Database {
-  const connection = new Database(dbPath, { create: true });
+export function initDatabaseDirect(dbPath: string): Database.Database {
+  const connection = new Database(dbPath);
   connection.exec('PRAGMA journal_mode = WAL');
   connection.exec('PRAGMA foreign_keys = ON');
   connection.exec(SCHEMA_SQL);
@@ -64,7 +64,7 @@ export function initDatabaseDirect(dbPath: string): Database {
  * Get the existing database connection.
  * Throws if not initialized.
  */
-export function getDatabase(): Database {
+export function getDatabase(): Database.Database {
   if (!db) {
     throw new Error(
       'Database not initialized. Call initDatabase() or initDatabaseDirect() first.'

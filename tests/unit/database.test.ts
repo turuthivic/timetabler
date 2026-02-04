@@ -1,4 +1,4 @@
-import { test, expect, describe, beforeEach, afterEach } from 'bun:test';
+import { test, expect, describe, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'fs';
 import path from 'path';
 import os from 'os';
@@ -39,7 +39,7 @@ describe('Schema', () => {
   test('creates all tables', () => {
     const db = initDatabaseDirect(dbPath);
     const tables = db
-      .query(
+      .prepare(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
       )
       .all() as { name: string }[];
@@ -57,7 +57,7 @@ describe('Schema', () => {
 
   test('foreign keys are enabled', () => {
     const db = initDatabaseDirect(dbPath);
-    const result = db.query('PRAGMA foreign_keys').get() as {
+    const result = db.prepare('PRAGMA foreign_keys').get() as {
       foreign_keys: number;
     };
     expect(result.foreign_keys).toBe(1);

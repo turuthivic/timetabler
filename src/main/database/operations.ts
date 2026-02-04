@@ -1,10 +1,10 @@
 /**
  * CRUD operations for all database entities.
- * Uses bun:sqlite with prepared statements for performance.
+ * Uses better-sqlite3 with prepared statements for performance.
  */
 
 import { randomUUID } from 'crypto';
-import { Database } from 'bun:sqlite';
+import type Database from 'better-sqlite3';
 import { getDatabase } from './connection.js';
 import type {
   SchoolClass,
@@ -51,7 +51,7 @@ function buildUpdateQuery(
   table: string,
   id: string,
   data: Record<string, unknown>,
-  db: Database
+  db: Database.Database
 ): void {
   const fields = Object.entries(data).filter(([, v]) => v !== undefined);
   if (fields.length === 0) return;
@@ -60,12 +60,12 @@ function buildUpdateQuery(
   setClauses.push('updated_at = $updated_at');
 
   const sql = `UPDATE ${table} SET ${setClauses.join(', ')} WHERE id = $id`;
-  const params: Record<string, unknown> = { $id: id, $updated_at: now() };
+  const params: Record<string, unknown> = { id, updated_at: now() };
   for (const [key, value] of fields) {
-    params[`$${key}`] = value;
+    params[key] = value;
   }
 
-  db.query(sql).run(params);
+  db.prepare(sql).run(params);
 }
 
 // ──────────────────────────────────────────────
@@ -73,56 +73,55 @@ function buildUpdateQuery(
 // ──────────────────────────────────────────────
 
 export const classOps = {
-  create(data: CreateSchoolClass, db?: Database): SchoolClass {
+  create(data: CreateSchoolClass, db?: Database.Database): SchoolClass {
     const conn = db ?? getDatabase();
     const id = uuid();
     const timestamp = now();
     conn
-      .query(
+      .prepare(
         `INSERT INTO classes (id, form, stream, students_count, class_teacher_id, created_at, updated_at)
          VALUES ($id, $form, $stream, $students_count, $class_teacher_id, $created_at, $updated_at)`
       )
       .run({
-        $id: id,
-        $form: data.form,
-        $stream: data.stream,
-        $students_count: data.students_count,
-        $class_teacher_id: data.class_teacher_id,
-        $created_at: timestamp,
-        $updated_at: timestamp,
+        id,
+        form: data.form,
+        stream: data.stream,
+        students_count: data.students_count,
+        class_teacher_id: data.class_teacher_id,
+        created_at: timestamp,
+        updated_at: timestamp,
       });
     return this.getById(id, conn)!;
   },
 
-  getById(id: string, db?: Database): SchoolClass | null {
+  getById(id: string, db?: Database.Database): SchoolClass | null {
     const conn = db ?? getDatabase();
-    return (conn.query('SELECT * FROM classes WHERE id = $id').get({ $id: id }) as SchoolClass | null) ?? null;
+    return (conn.prepare('SELECT * FROM classes WHERE id = $id').get({ id }) as SchoolClass | null) ?? null;
   },
 
-  getAll(db?: Database): SchoolClass[] {
+  getAll(db?: Database.Database): SchoolClass[] {
     const conn = db ?? getDatabase();
-    return conn.query('SELECT * FROM classes ORDER BY form, stream').all() as SchoolClass[];
+    return conn.prepare('SELECT * FROM classes ORDER BY form, stream').all() as SchoolClass[];
   },
 
-  update(id: string, data: UpdateSchoolClass, db?: Database): SchoolClass | null {
+  update(id: string, data: UpdateSchoolClass, db?: Database.Database): SchoolClass | null {
     const conn = db ?? getDatabase();
     buildUpdateQuery('classes', id, data as Record<string, unknown>, conn);
     return this.getById(id, conn);
   },
 
-  delete(id: string, db?: Database): boolean {
+  delete(id: string, db?: Database.Database): boolean {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM classes WHERE id = $id').run({ $id: id });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c > 0;
+    const result = conn.prepare('DELETE FROM classes WHERE id = $id').run({ id });
+    return result.changes > 0;
   },
 
-  getByFormAndStream(form: number, stream: string, db?: Database): SchoolClass | null {
+  getByFormAndStream(form: number, stream: string, db?: Database.Database): SchoolClass | null {
     const conn = db ?? getDatabase();
     return (
       (conn
-        .query('SELECT * FROM classes WHERE form = $form AND stream = $stream')
-        .get({ $form: form, $stream: stream }) as SchoolClass | null) ?? null
+        .prepare('SELECT * FROM classes WHERE form = $form AND stream = $stream')
+        .get({ form, stream }) as SchoolClass | null) ?? null
     );
   },
 };
@@ -141,54 +140,54 @@ function rowToSubject(row: Record<string, unknown>): Subject {
 }
 
 export const subjectOps = {
-  create(data: CreateSubject, db?: Database): Subject {
+  create(data: CreateSubject, db?: Database.Database): Subject {
     const conn = db ?? getDatabase();
     const id = uuid();
     const timestamp = now();
     conn
-      .query(
+      .prepare(
         `INSERT INTO subjects (id, name, code, default_lessons_per_week, requires_lab, lab_type,
          can_double_period, is_pimu, pimu_group_id, created_at, updated_at)
          VALUES ($id, $name, $code, $default_lessons_per_week, $requires_lab, $lab_type,
          $can_double_period, $is_pimu, $pimu_group_id, $created_at, $updated_at)`
       )
       .run({
-        $id: id,
-        $name: data.name,
-        $code: data.code,
-        $default_lessons_per_week: data.default_lessons_per_week,
-        $requires_lab: data.requires_lab ? 1 : 0,
-        $lab_type: data.lab_type,
-        $can_double_period: data.can_double_period ? 1 : 0,
-        $is_pimu: data.is_pimu ? 1 : 0,
-        $pimu_group_id: data.pimu_group_id,
-        $created_at: timestamp,
-        $updated_at: timestamp,
+        id,
+        name: data.name,
+        code: data.code,
+        default_lessons_per_week: data.default_lessons_per_week,
+        requires_lab: data.requires_lab ? 1 : 0,
+        lab_type: data.lab_type,
+        can_double_period: data.can_double_period ? 1 : 0,
+        is_pimu: data.is_pimu ? 1 : 0,
+        pimu_group_id: data.pimu_group_id,
+        created_at: timestamp,
+        updated_at: timestamp,
       });
     return this.getById(id, conn)!;
   },
 
-  getById(id: string, db?: Database): Subject | null {
+  getById(id: string, db?: Database.Database): Subject | null {
     const conn = db ?? getDatabase();
-    const row = conn.query('SELECT * FROM subjects WHERE id = $id').get({ $id: id }) as Record<string, unknown> | null;
+    const row = conn.prepare('SELECT * FROM subjects WHERE id = $id').get({ id }) as Record<string, unknown> | null;
     if (!row) return null;
     return rowToSubject(row);
   },
 
-  getAll(db?: Database): Subject[] {
+  getAll(db?: Database.Database): Subject[] {
     const conn = db ?? getDatabase();
-    const rows = conn.query('SELECT * FROM subjects ORDER BY name').all() as Record<string, unknown>[];
+    const rows = conn.prepare('SELECT * FROM subjects ORDER BY name').all() as Record<string, unknown>[];
     return rows.map(rowToSubject);
   },
 
-  getByCode(code: string, db?: Database): Subject | null {
+  getByCode(code: string, db?: Database.Database): Subject | null {
     const conn = db ?? getDatabase();
-    const row = conn.query('SELECT * FROM subjects WHERE code = $code').get({ $code: code }) as Record<string, unknown> | null;
+    const row = conn.prepare('SELECT * FROM subjects WHERE code = $code').get({ code }) as Record<string, unknown> | null;
     if (!row) return null;
     return rowToSubject(row);
   },
 
-  update(id: string, data: UpdateSubject, db?: Database): Subject | null {
+  update(id: string, data: UpdateSubject, db?: Database.Database): Subject | null {
     const conn = db ?? getDatabase();
     const dbData: Record<string, unknown> = {};
     if (data.name !== undefined) dbData.name = data.name;
@@ -203,11 +202,10 @@ export const subjectOps = {
     return this.getById(id, conn);
   },
 
-  delete(id: string, db?: Database): boolean {
+  delete(id: string, db?: Database.Database): boolean {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM subjects WHERE id = $id').run({ $id: id });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c > 0;
+    const result = conn.prepare('DELETE FROM subjects WHERE id = $id').run({ id });
+    return result.changes > 0;
   },
 };
 
@@ -216,86 +214,85 @@ export const subjectOps = {
 // ──────────────────────────────────────────────
 
 export const teacherOps = {
-  create(data: CreateTeacher, db?: Database): Teacher {
+  create(data: CreateTeacher, db?: Database.Database): Teacher {
     const conn = db ?? getDatabase();
     const id = uuid();
     const timestamp = now();
     conn
-      .query(
+      .prepare(
         `INSERT INTO teachers (id, name, email, max_lessons_per_week, created_at, updated_at)
          VALUES ($id, $name, $email, $max_lessons_per_week, $created_at, $updated_at)`
       )
       .run({
-        $id: id,
-        $name: data.name,
-        $email: data.email,
-        $max_lessons_per_week: data.max_lessons_per_week,
-        $created_at: timestamp,
-        $updated_at: timestamp,
+        id,
+        name: data.name,
+        email: data.email,
+        max_lessons_per_week: data.max_lessons_per_week,
+        created_at: timestamp,
+        updated_at: timestamp,
       });
     return this.getById(id, conn)!;
   },
 
-  getById(id: string, db?: Database): Teacher | null {
+  getById(id: string, db?: Database.Database): Teacher | null {
     const conn = db ?? getDatabase();
-    return (conn.query('SELECT * FROM teachers WHERE id = $id').get({ $id: id }) as Teacher | null) ?? null;
+    return (conn.prepare('SELECT * FROM teachers WHERE id = $id').get({ id }) as Teacher | null) ?? null;
   },
 
-  getAll(db?: Database): Teacher[] {
+  getAll(db?: Database.Database): Teacher[] {
     const conn = db ?? getDatabase();
-    return conn.query('SELECT * FROM teachers ORDER BY name').all() as Teacher[];
+    return conn.prepare('SELECT * FROM teachers ORDER BY name').all() as Teacher[];
   },
 
-  update(id: string, data: UpdateTeacher, db?: Database): Teacher | null {
+  update(id: string, data: UpdateTeacher, db?: Database.Database): Teacher | null {
     const conn = db ?? getDatabase();
     buildUpdateQuery('teachers', id, data as Record<string, unknown>, conn);
     return this.getById(id, conn);
   },
 
-  delete(id: string, db?: Database): boolean {
+  delete(id: string, db?: Database.Database): boolean {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM teachers WHERE id = $id').run({ $id: id });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c > 0;
+    const result = conn.prepare('DELETE FROM teachers WHERE id = $id').run({ id });
+    return result.changes > 0;
   },
 
-  addSubject(teacherId: string, subjectId: string, db?: Database): void {
-    const conn = db ?? getDatabase();
-    conn
-      .query('INSERT OR IGNORE INTO teacher_subjects (teacher_id, subject_id) VALUES ($tid, $sid)')
-      .run({ $tid: teacherId, $sid: subjectId });
-  },
-
-  removeSubject(teacherId: string, subjectId: string, db?: Database): void {
+  addSubject(teacherId: string, subjectId: string, db?: Database.Database): void {
     const conn = db ?? getDatabase();
     conn
-      .query('DELETE FROM teacher_subjects WHERE teacher_id = $tid AND subject_id = $sid')
-      .run({ $tid: teacherId, $sid: subjectId });
+      .prepare('INSERT OR IGNORE INTO teacher_subjects (teacher_id, subject_id) VALUES ($tid, $sid)')
+      .run({ tid: teacherId, sid: subjectId });
   },
 
-  getSubjects(teacherId: string, db?: Database): Subject[] {
+  removeSubject(teacherId: string, subjectId: string, db?: Database.Database): void {
+    const conn = db ?? getDatabase();
+    conn
+      .prepare('DELETE FROM teacher_subjects WHERE teacher_id = $tid AND subject_id = $sid')
+      .run({ tid: teacherId, sid: subjectId });
+  },
+
+  getSubjects(teacherId: string, db?: Database.Database): Subject[] {
     const conn = db ?? getDatabase();
     const rows = conn
-      .query(
+      .prepare(
         `SELECT s.* FROM subjects s
          JOIN teacher_subjects ts ON s.id = ts.subject_id
          WHERE ts.teacher_id = $tid
          ORDER BY s.name`
       )
-      .all({ $tid: teacherId }) as Record<string, unknown>[];
+      .all({ tid: teacherId }) as Record<string, unknown>[];
     return rows.map(rowToSubject);
   },
 
-  getTeachersBySubject(subjectId: string, db?: Database): Teacher[] {
+  getTeachersBySubject(subjectId: string, db?: Database.Database): Teacher[] {
     const conn = db ?? getDatabase();
     return conn
-      .query(
+      .prepare(
         `SELECT t.* FROM teachers t
          JOIN teacher_subjects ts ON t.id = ts.teacher_id
          WHERE ts.subject_id = $sid
          ORDER BY t.name`
       )
-      .all({ $sid: subjectId }) as Teacher[];
+      .all({ sid: subjectId }) as Teacher[];
   },
 };
 
@@ -304,52 +301,51 @@ export const teacherOps = {
 // ──────────────────────────────────────────────
 
 export const venueOps = {
-  create(data: CreateVenue, db?: Database): Venue {
+  create(data: CreateVenue, db?: Database.Database): Venue {
     const conn = db ?? getDatabase();
     const id = uuid();
     const timestamp = now();
     conn
-      .query(
+      .prepare(
         `INSERT INTO venues (id, name, type, capacity, created_at, updated_at)
          VALUES ($id, $name, $type, $capacity, $created_at, $updated_at)`
       )
       .run({
-        $id: id,
-        $name: data.name,
-        $type: data.type,
-        $capacity: data.capacity,
-        $created_at: timestamp,
-        $updated_at: timestamp,
+        id,
+        name: data.name,
+        type: data.type,
+        capacity: data.capacity,
+        created_at: timestamp,
+        updated_at: timestamp,
       });
     return this.getById(id, conn)!;
   },
 
-  getById(id: string, db?: Database): Venue | null {
+  getById(id: string, db?: Database.Database): Venue | null {
     const conn = db ?? getDatabase();
-    return (conn.query('SELECT * FROM venues WHERE id = $id').get({ $id: id }) as Venue | null) ?? null;
+    return (conn.prepare('SELECT * FROM venues WHERE id = $id').get({ id }) as Venue | null) ?? null;
   },
 
-  getAll(db?: Database): Venue[] {
+  getAll(db?: Database.Database): Venue[] {
     const conn = db ?? getDatabase();
-    return conn.query('SELECT * FROM venues ORDER BY name').all() as Venue[];
+    return conn.prepare('SELECT * FROM venues ORDER BY name').all() as Venue[];
   },
 
-  getByType(type: string, db?: Database): Venue[] {
+  getByType(type: string, db?: Database.Database): Venue[] {
     const conn = db ?? getDatabase();
-    return conn.query('SELECT * FROM venues WHERE type = $type ORDER BY name').all({ $type: type }) as Venue[];
+    return conn.prepare('SELECT * FROM venues WHERE type = $type ORDER BY name').all({ type }) as Venue[];
   },
 
-  update(id: string, data: UpdateVenue, db?: Database): Venue | null {
+  update(id: string, data: UpdateVenue, db?: Database.Database): Venue | null {
     const conn = db ?? getDatabase();
     buildUpdateQuery('venues', id, data as Record<string, unknown>, conn);
     return this.getById(id, conn);
   },
 
-  delete(id: string, db?: Database): boolean {
+  delete(id: string, db?: Database.Database): boolean {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM venues WHERE id = $id').run({ $id: id });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c > 0;
+    const result = conn.prepare('DELETE FROM venues WHERE id = $id').run({ id });
+    return result.changes > 0;
   },
 };
 
@@ -358,53 +354,53 @@ export const venueOps = {
 // ──────────────────────────────────────────────
 
 export const allocationOps = {
-  create(data: CreateSubjectAllocation, db?: Database): SubjectAllocation {
+  create(data: CreateSubjectAllocation, db?: Database.Database): SubjectAllocation {
     const conn = db ?? getDatabase();
     const id = uuid();
     const timestamp = now();
     conn
-      .query(
+      .prepare(
         `INSERT INTO subject_allocations (id, class_id, subject_id, teacher_id, lessons_per_week, created_at, updated_at)
          VALUES ($id, $class_id, $subject_id, $teacher_id, $lessons_per_week, $created_at, $updated_at)`
       )
       .run({
-        $id: id,
-        $class_id: data.class_id,
-        $subject_id: data.subject_id,
-        $teacher_id: data.teacher_id,
-        $lessons_per_week: data.lessons_per_week,
-        $created_at: timestamp,
-        $updated_at: timestamp,
+        id,
+        class_id: data.class_id,
+        subject_id: data.subject_id,
+        teacher_id: data.teacher_id,
+        lessons_per_week: data.lessons_per_week,
+        created_at: timestamp,
+        updated_at: timestamp,
       });
     return this.getById(id, conn)!;
   },
 
-  getById(id: string, db?: Database): SubjectAllocation | null {
+  getById(id: string, db?: Database.Database): SubjectAllocation | null {
     const conn = db ?? getDatabase();
     return (
-      (conn.query('SELECT * FROM subject_allocations WHERE id = $id').get({ $id: id }) as SubjectAllocation | null) ?? null
+      (conn.prepare('SELECT * FROM subject_allocations WHERE id = $id').get({ id }) as SubjectAllocation | null) ?? null
     );
   },
 
-  getAll(db?: Database): SubjectAllocation[] {
+  getAll(db?: Database.Database): SubjectAllocation[] {
     const conn = db ?? getDatabase();
-    return conn.query('SELECT * FROM subject_allocations ORDER BY class_id, subject_id').all() as SubjectAllocation[];
+    return conn.prepare('SELECT * FROM subject_allocations ORDER BY class_id, subject_id').all() as SubjectAllocation[];
   },
 
-  getByClass(classId: string, db?: Database): SubjectAllocation[] {
+  getByClass(classId: string, db?: Database.Database): SubjectAllocation[] {
     const conn = db ?? getDatabase();
-    return conn.query('SELECT * FROM subject_allocations WHERE class_id = $cid').all({ $cid: classId }) as SubjectAllocation[];
+    return conn.prepare('SELECT * FROM subject_allocations WHERE class_id = $cid').all({ cid: classId }) as SubjectAllocation[];
   },
 
-  getByTeacher(teacherId: string, db?: Database): SubjectAllocation[] {
+  getByTeacher(teacherId: string, db?: Database.Database): SubjectAllocation[] {
     const conn = db ?? getDatabase();
-    return conn.query('SELECT * FROM subject_allocations WHERE teacher_id = $tid').all({ $tid: teacherId }) as SubjectAllocation[];
+    return conn.prepare('SELECT * FROM subject_allocations WHERE teacher_id = $tid').all({ tid: teacherId }) as SubjectAllocation[];
   },
 
-  getAllWithDetails(db?: Database): SubjectAllocationView[] {
+  getAllWithDetails(db?: Database.Database): SubjectAllocationView[] {
     const conn = db ?? getDatabase();
     return conn
-      .query(
+      .prepare(
         `SELECT sa.*,
                 c.form AS class_form, c.stream AS class_stream,
                 s.name AS subject_name, s.code AS subject_code,
@@ -418,17 +414,16 @@ export const allocationOps = {
       .all() as SubjectAllocationView[];
   },
 
-  update(id: string, data: UpdateSubjectAllocation, db?: Database): SubjectAllocation | null {
+  update(id: string, data: UpdateSubjectAllocation, db?: Database.Database): SubjectAllocation | null {
     const conn = db ?? getDatabase();
     buildUpdateQuery('subject_allocations', id, data as Record<string, unknown>, conn);
     return this.getById(id, conn);
   },
 
-  delete(id: string, db?: Database): boolean {
+  delete(id: string, db?: Database.Database): boolean {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM subject_allocations WHERE id = $id').run({ $id: id });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c > 0;
+    const result = conn.prepare('DELETE FROM subject_allocations WHERE id = $id').run({ id });
+    return result.changes > 0;
   },
 };
 
@@ -441,48 +436,48 @@ function rowToTimetable(row: Record<string, unknown>): Timetable {
 }
 
 export const timetableOps = {
-  create(data: CreateTimetable, db?: Database): Timetable {
+  create(data: CreateTimetable, db?: Database.Database): Timetable {
     const conn = db ?? getDatabase();
     const id = uuid();
     const timestamp = now();
     conn
-      .query(
+      .prepare(
         `INSERT INTO timetables (id, name, term, year, is_active, created_at, updated_at)
          VALUES ($id, $name, $term, $year, $is_active, $created_at, $updated_at)`
       )
       .run({
-        $id: id,
-        $name: data.name,
-        $term: data.term,
-        $year: data.year,
-        $is_active: data.is_active ? 1 : 0,
-        $created_at: timestamp,
-        $updated_at: timestamp,
+        id,
+        name: data.name,
+        term: data.term,
+        year: data.year,
+        is_active: data.is_active ? 1 : 0,
+        created_at: timestamp,
+        updated_at: timestamp,
       });
     return this.getById(id, conn)!;
   },
 
-  getById(id: string, db?: Database): Timetable | null {
+  getById(id: string, db?: Database.Database): Timetable | null {
     const conn = db ?? getDatabase();
-    const row = conn.query('SELECT * FROM timetables WHERE id = $id').get({ $id: id }) as Record<string, unknown> | null;
+    const row = conn.prepare('SELECT * FROM timetables WHERE id = $id').get({ id }) as Record<string, unknown> | null;
     if (!row) return null;
     return rowToTimetable(row);
   },
 
-  getAll(db?: Database): Timetable[] {
+  getAll(db?: Database.Database): Timetable[] {
     const conn = db ?? getDatabase();
-    const rows = conn.query('SELECT * FROM timetables ORDER BY year DESC, term DESC').all() as Record<string, unknown>[];
+    const rows = conn.prepare('SELECT * FROM timetables ORDER BY year DESC, term DESC').all() as Record<string, unknown>[];
     return rows.map(rowToTimetable);
   },
 
-  getActive(db?: Database): Timetable | null {
+  getActive(db?: Database.Database): Timetable | null {
     const conn = db ?? getDatabase();
-    const row = conn.query('SELECT * FROM timetables WHERE is_active = 1').get() as Record<string, unknown> | null;
+    const row = conn.prepare('SELECT * FROM timetables WHERE is_active = 1').get() as Record<string, unknown> | null;
     if (!row) return null;
     return rowToTimetable(row);
   },
 
-  update(id: string, data: UpdateTimetable, db?: Database): Timetable | null {
+  update(id: string, data: UpdateTimetable, db?: Database.Database): Timetable | null {
     const conn = db ?? getDatabase();
     const dbData: Record<string, unknown> = {};
     if (data.name !== undefined) dbData.name = data.name;
@@ -493,11 +488,10 @@ export const timetableOps = {
     return this.getById(id, conn);
   },
 
-  delete(id: string, db?: Database): boolean {
+  delete(id: string, db?: Database.Database): boolean {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM timetables WHERE id = $id').run({ $id: id });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c > 0;
+    const result = conn.prepare('DELETE FROM timetables WHERE id = $id').run({ id });
+    return result.changes > 0;
   },
 };
 
@@ -522,53 +516,53 @@ function rowToEntryView(row: Record<string, unknown>): TimetableEntryView {
 }
 
 export const entryOps = {
-  create(data: CreateTimetableEntry, db?: Database): TimetableEntry {
+  create(data: CreateTimetableEntry, db?: Database.Database): TimetableEntry {
     const conn = db ?? getDatabase();
     const id = uuid();
     const timestamp = now();
     conn
-      .query(
+      .prepare(
         `INSERT INTO timetable_entries (id, timetable_id, class_id, subject_id, teacher_id, venue_id,
          day, period, is_double_period, is_locked, created_at, updated_at)
          VALUES ($id, $timetable_id, $class_id, $subject_id, $teacher_id, $venue_id,
          $day, $period, $is_double_period, $is_locked, $created_at, $updated_at)`
       )
       .run({
-        $id: id,
-        $timetable_id: data.timetable_id,
-        $class_id: data.class_id,
-        $subject_id: data.subject_id,
-        $teacher_id: data.teacher_id,
-        $venue_id: data.venue_id,
-        $day: data.day,
-        $period: data.period,
-        $is_double_period: data.is_double_period ? 1 : 0,
-        $is_locked: data.is_locked ? 1 : 0,
-        $created_at: timestamp,
-        $updated_at: timestamp,
+        id,
+        timetable_id: data.timetable_id,
+        class_id: data.class_id,
+        subject_id: data.subject_id,
+        teacher_id: data.teacher_id,
+        venue_id: data.venue_id,
+        day: data.day,
+        period: data.period,
+        is_double_period: data.is_double_period ? 1 : 0,
+        is_locked: data.is_locked ? 1 : 0,
+        created_at: timestamp,
+        updated_at: timestamp,
       });
     return this.getById(id, conn)!;
   },
 
-  getById(id: string, db?: Database): TimetableEntry | null {
+  getById(id: string, db?: Database.Database): TimetableEntry | null {
     const conn = db ?? getDatabase();
-    const row = conn.query('SELECT * FROM timetable_entries WHERE id = $id').get({ $id: id }) as Record<string, unknown> | null;
+    const row = conn.prepare('SELECT * FROM timetable_entries WHERE id = $id').get({ id }) as Record<string, unknown> | null;
     if (!row) return null;
     return rowToEntry(row);
   },
 
-  getByTimetable(timetableId: string, db?: Database): TimetableEntry[] {
+  getByTimetable(timetableId: string, db?: Database.Database): TimetableEntry[] {
     const conn = db ?? getDatabase();
     const rows = conn
-      .query('SELECT * FROM timetable_entries WHERE timetable_id = $tid ORDER BY day, period')
-      .all({ $tid: timetableId }) as Record<string, unknown>[];
+      .prepare('SELECT * FROM timetable_entries WHERE timetable_id = $tid ORDER BY day, period')
+      .all({ tid: timetableId }) as Record<string, unknown>[];
     return rows.map(rowToEntry);
   },
 
-  getByTimetableWithDetails(timetableId: string, db?: Database): TimetableEntryView[] {
+  getByTimetableWithDetails(timetableId: string, db?: Database.Database): TimetableEntryView[] {
     const conn = db ?? getDatabase();
     const rows = conn
-      .query(
+      .prepare(
         `SELECT te.*,
                 c.form AS class_form, c.stream AS class_stream,
                 s.name AS subject_name, s.code AS subject_code,
@@ -582,19 +576,19 @@ export const entryOps = {
          WHERE te.timetable_id = $tid
          ORDER BY te.day, te.period, c.form, c.stream`
       )
-      .all({ $tid: timetableId }) as Record<string, unknown>[];
+      .all({ tid: timetableId }) as Record<string, unknown>[];
     return rows.map(rowToEntryView);
   },
 
-  getByClassAndTimetable(classId: string, timetableId: string, db?: Database): TimetableEntry[] {
+  getByClassAndTimetable(classId: string, timetableId: string, db?: Database.Database): TimetableEntry[] {
     const conn = db ?? getDatabase();
     const rows = conn
-      .query('SELECT * FROM timetable_entries WHERE class_id = $cid AND timetable_id = $tid ORDER BY day, period')
-      .all({ $cid: classId, $tid: timetableId }) as Record<string, unknown>[];
+      .prepare('SELECT * FROM timetable_entries WHERE class_id = $cid AND timetable_id = $tid ORDER BY day, period')
+      .all({ cid: classId, tid: timetableId }) as Record<string, unknown>[];
     return rows.map(rowToEntry);
   },
 
-  update(id: string, data: UpdateTimetableEntry, db?: Database): TimetableEntry | null {
+  update(id: string, data: UpdateTimetableEntry, db?: Database.Database): TimetableEntry | null {
     const conn = db ?? getDatabase();
     const dbData: Record<string, unknown> = {};
     if (data.timetable_id !== undefined) dbData.timetable_id = data.timetable_id;
@@ -610,23 +604,21 @@ export const entryOps = {
     return this.getById(id, conn);
   },
 
-  delete(id: string, db?: Database): boolean {
+  delete(id: string, db?: Database.Database): boolean {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM timetable_entries WHERE id = $id').run({ $id: id });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c > 0;
+    const result = conn.prepare('DELETE FROM timetable_entries WHERE id = $id').run({ id });
+    return result.changes > 0;
   },
 
-  deleteByTimetable(timetableId: string, db?: Database): number {
+  deleteByTimetable(timetableId: string, db?: Database.Database): number {
     const conn = db ?? getDatabase();
-    conn.query('DELETE FROM timetable_entries WHERE timetable_id = $tid').run({ $tid: timetableId });
-    const result = conn.query('SELECT changes() as c').get() as { c: number };
-    return result.c;
+    const result = conn.prepare('DELETE FROM timetable_entries WHERE timetable_id = $tid').run({ tid: timetableId });
+    return result.changes;
   },
 
-  bulkCreate(entries: CreateTimetableEntry[], db?: Database): number {
+  bulkCreate(entries: CreateTimetableEntry[], db?: Database.Database): number {
     const conn = db ?? getDatabase();
-    const stmt = conn.query(
+    const stmt = conn.prepare(
       `INSERT INTO timetable_entries (id, timetable_id, class_id, subject_id, teacher_id, venue_id,
        day, period, is_double_period, is_locked, created_at, updated_at)
        VALUES ($id, $timetable_id, $class_id, $subject_id, $teacher_id, $venue_id,
@@ -638,18 +630,18 @@ export const entryOps = {
       for (const data of items) {
         const timestamp = now();
         stmt.run({
-          $id: uuid(),
-          $timetable_id: data.timetable_id,
-          $class_id: data.class_id,
-          $subject_id: data.subject_id,
-          $teacher_id: data.teacher_id,
-          $venue_id: data.venue_id,
-          $day: data.day,
-          $period: data.period,
-          $is_double_period: data.is_double_period ? 1 : 0,
-          $is_locked: data.is_locked ? 1 : 0,
-          $created_at: timestamp,
-          $updated_at: timestamp,
+          id: uuid(),
+          timetable_id: data.timetable_id,
+          class_id: data.class_id,
+          subject_id: data.subject_id,
+          teacher_id: data.teacher_id,
+          venue_id: data.venue_id,
+          day: data.day,
+          period: data.period,
+          is_double_period: data.is_double_period ? 1 : 0,
+          is_locked: data.is_locked ? 1 : 0,
+          created_at: timestamp,
+          updated_at: timestamp,
         });
         count++;
       }
