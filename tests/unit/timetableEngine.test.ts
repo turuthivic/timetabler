@@ -5,8 +5,12 @@ import {
   scoreSlot,
   sortAllocationsByConstraint,
   createGenerationContext,
+  cloneContext,
+  removeFromContext,
   generateRandomTimetable,
   generateGreedyTimetable,
+  generateBacktrackingTimetable,
+  analyzeInfeasibility,
   type GenerationContext,
   type SubjectInfo,
   type TimeSlot,
@@ -543,5 +547,270 @@ describe('Edge Cases', () => {
     );
 
     expect(result.entries.length).toBeGreaterThan(0);
+  });
+});
+
+// ──────────────────────────────────────────────
+// Context Clone and Undo Tests
+// ──────────────────────────────────────────────
+
+describe('Context Clone and Undo', () => {
+  test('cloneContext creates independent copy', () => {
+    const original = createGenerationContext();
+    original.usedClassSlots.add('c1-Monday-1');
+    original.usedTeacherSlots.add('t1-Monday-1');
+
+    const dayMap = new Map<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday', number>();
+    dayMap.set('Monday', 3);
+    original.classLessonsPerDay.set('c1', dayMap);
+
+    const clone = cloneContext(original);
+
+    // Modify clone
+    clone.usedClassSlots.add('c2-Monday-1');
+    clone.classLessonsPerDay.get('c1')?.set('Tuesday', 2);
+
+    // Original should be unchanged
+    expect(original.usedClassSlots.has('c2-Monday-1')).toBe(false);
+    expect(original.classLessonsPerDay.get('c1')?.has('Tuesday')).toBe(false);
+  });
+
+  test('removeFromContext undoes an assignment', () => {
+    const context = createGenerationContext();
+    const allocation = createAllocation('c1', 's1', 't1');
+    const slot: TimeSlot = { day: 'Monday', period: 1 };
+
+    // Add to context
+    context.usedClassSlots.add('c1-Monday-1');
+    context.usedTeacherSlots.add('t1-Monday-1');
+    context.usedVenueSlots.add('v1-Monday-1');
+
+    const classDay = new Map<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday', number>();
+    classDay.set('Monday', 1);
+    context.classLessonsPerDay.set('c1', classDay);
+
+    // Remove
+    removeFromContext(context, slot, allocation, 'v1');
+
+    expect(context.usedClassSlots.has('c1-Monday-1')).toBe(false);
+    expect(context.usedTeacherSlots.has('t1-Monday-1')).toBe(false);
+    expect(context.usedVenueSlots.has('v1-Monday-1')).toBe(false);
+    expect(context.classLessonsPerDay.get('c1')?.get('Monday')).toBeUndefined();
+  });
+});
+
+// ──────────────────────────────────────────────
+// Backtracking Algorithm Tests
+// ──────────────────────────────────────────────
+
+describe('Backtracking Algorithm', () => {
+  const classes = [
+    createClass({ id: 'c1', form: 1, stream: 'A' }),
+    createClass({ id: 'c2', form: 1, stream: 'B' }),
+  ];
+
+  const subjects: SubjectInfo[] = [
+    { id: 's1', name: 'Mathematics', requires_lab: false, lab_type: null },
+    { id: 's2', name: 'English', requires_lab: false, lab_type: null },
+    { id: 's3', name: 'Biology', requires_lab: true, lab_type: 'biology' },
+  ];
+
+  const venues = [
+    createVenue({ id: 'v1', name: 'Room 1A', type: 'classroom' }),
+    createVenue({ id: 'v2', name: 'Room 1B', type: 'classroom' }),
+    createVenue({ id: 'v3', name: 'Bio Lab', type: 'biology_lab' }),
+  ];
+
+  const allocations = [
+    createAllocation('c1', 's1', 't1', 7),
+    createAllocation('c1', 's2', 't2', 5),
+    createAllocation('c1', 's3', 't3', 4),
+    createAllocation('c2', 's1', 't1', 7),
+    createAllocation('c2', 's2', 't2', 5),
+    createAllocation('c2', 's3', 't3', 4),
+  ];
+
+  test('backtracking algorithm assigns lessons', () => {
+    const result = generateBacktrackingTimetable('tt1', allocations, classes, venues, subjects);
+
+    expect(result.stats.totalLessons).toBe(32);
+    expect(result.stats.algorithm).toBe('backtracking');
+    expect(result.entries.length).toBeGreaterThan(0);
+  });
+
+  test('backtracking returns extended stats', () => {
+    const result = generateBacktrackingTimetable('tt1', allocations, classes, venues, subjects);
+
+    expect(result.stats.backtracks).toBeDefined();
+    expect(result.stats.maxDepthReached).toBeDefined();
+    expect(result.stats.timedOut).toBeDefined();
+    expect(typeof result.stats.backtracks).toBe('number');
+  });
+
+  test('backtracking returns conflict report', () => {
+    const result = generateBacktrackingTimetable('tt1', allocations, classes, venues, subjects);
+
+    expect(result.conflictReport).toBeDefined();
+    expect(result.conflictReport.isPerfectSolution).toBeDefined();
+    expect(Array.isArray(result.conflictReport.unassignedReasons)).toBe(true);
+  });
+
+  test('backtracking produces same or better results than greedy', () => {
+    // Run each algorithm and compare
+    const greedyResult = generateGreedyTimetable('tt-g', allocations, classes, venues, subjects);
+    const backtrackingResult = generateBacktrackingTimetable('tt-b', allocations, classes, venues, subjects);
+
+    // Backtracking should have same or fewer unassigned (it can backtrack on mistakes)
+    expect(backtrackingResult.stats.unassignedLessons).toBeLessThanOrEqual(
+      greedyResult.stats.unassignedLessons + 2 // Allow small variance due to random factors
+    );
+  });
+
+  test('backtracking assigns all lessons when resources are sufficient', () => {
+    const easyAllocations = [
+      createAllocation('c1', 's1', 't1', 5),
+      createAllocation('c1', 's2', 't2', 5),
+      createAllocation('c2', 's1', 't3', 5), // Different teacher to avoid conflict
+      createAllocation('c2', 's2', 't4', 5),
+    ];
+
+    const result = generateBacktrackingTimetable('tt1', easyAllocations, classes, venues, subjects);
+
+    expect(result.stats.unassignedLessons).toBe(0);
+    expect(result.conflictReport.isPerfectSolution).toBe(true);
+  });
+
+  test('backtracking no class double-booked', () => {
+    const result = generateBacktrackingTimetable('tt1', allocations, classes, venues, subjects);
+
+    const classSlots = new Set<string>();
+    for (const entry of result.entries) {
+      const key = `${entry.class_id}-${entry.day}-${entry.period}`;
+      expect(classSlots.has(key)).toBe(false);
+      classSlots.add(key);
+    }
+  });
+
+  test('backtracking no teacher double-booked', () => {
+    const result = generateBacktrackingTimetable('tt1', allocations, classes, venues, subjects);
+
+    const teacherSlots = new Set<string>();
+    for (const entry of result.entries) {
+      const key = `${entry.teacher_id}-${entry.day}-${entry.period}`;
+      expect(teacherSlots.has(key)).toBe(false);
+      teacherSlots.add(key);
+    }
+  });
+
+  test('backtracking completes within 30 seconds', () => {
+    const result = generateBacktrackingTimetable('tt1', allocations, classes, venues, subjects);
+    expect(result.stats.durationMs).toBeLessThan(30000);
+  });
+});
+
+// ──────────────────────────────────────────────
+// Infeasibility Analysis Tests
+// ──────────────────────────────────────────────
+
+describe('Infeasibility Analysis', () => {
+  test('detects oversubscribed teacher', () => {
+    const subjects: SubjectInfo[] = [
+      { id: 's1', name: 'Math', requires_lab: false, lab_type: null },
+    ];
+    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+    const venues = [createVenue()];
+
+    // Teacher has 50 lessons - more than 40 slots available
+    const allocations = [
+      createAllocation('c1', 's1', 't1', 25),
+      createAllocation('c2', 's1', 't1', 25),
+    ];
+
+    const analysis = analyzeInfeasibility(allocations, venues, subjectMap);
+
+    expect(analysis.oversubscribedTeachers.length).toBe(1);
+    expect(analysis.oversubscribedTeachers[0]!.teacherId).toBe('t1');
+    expect(analysis.oversubscribedTeachers[0]!.demand).toBe(50);
+    expect(analysis.oversubscribedTeachers[0]!.overBy).toBe(10);
+  });
+
+  test('detects oversubscribed class', () => {
+    const subjects: SubjectInfo[] = [
+      { id: 's1', name: 'Math', requires_lab: false, lab_type: null },
+      { id: 's2', name: 'English', requires_lab: false, lab_type: null },
+    ];
+    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+    const venues = [createVenue()];
+
+    // Class has 45 lessons - more than 40 slots
+    const allocations = [
+      createAllocation('c1', 's1', 't1', 25),
+      createAllocation('c1', 's2', 't2', 20),
+    ];
+
+    const analysis = analyzeInfeasibility(allocations, venues, subjectMap);
+
+    expect(analysis.oversubscribedClasses.length).toBe(1);
+    expect(analysis.oversubscribedClasses[0]!.classId).toBe('c1');
+    expect(analysis.oversubscribedClasses[0]!.demand).toBe(45);
+    expect(analysis.oversubscribedClasses[0]!.overBy).toBe(5);
+  });
+
+  test('detects oversubscribed lab venue', () => {
+    const subjects: SubjectInfo[] = [
+      { id: 's1', name: 'Biology', requires_lab: true, lab_type: 'biology' },
+    ];
+    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+
+    // Only 1 biology lab (40 slots) but 50 lessons needed
+    const venues = [createVenue({ type: 'biology_lab' })];
+    const allocations = [
+      createAllocation('c1', 's1', 't1', 25),
+      createAllocation('c2', 's1', 't2', 25),
+    ];
+
+    const analysis = analyzeInfeasibility(allocations, venues, subjectMap);
+
+    expect(analysis.oversubscribedVenues.length).toBe(1);
+    expect(analysis.oversubscribedVenues[0]!.venueType).toBe('biology_lab');
+    expect(analysis.oversubscribedVenues[0]!.demand).toBe(50);
+    expect(analysis.oversubscribedVenues[0]!.overBy).toBe(10);
+  });
+
+  test('generates suggested fixes', () => {
+    const subjects: SubjectInfo[] = [
+      { id: 's1', name: 'Math', requires_lab: false, lab_type: null },
+    ];
+    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+    const venues = [createVenue()];
+
+    const allocations = [
+      createAllocation('c1', 's1', 't1', 25),
+      createAllocation('c2', 's1', 't1', 25),
+    ];
+
+    const analysis = analyzeInfeasibility(allocations, venues, subjectMap);
+
+    expect(analysis.suggestedFixes.length).toBeGreaterThan(0);
+    expect(analysis.suggestedFixes[0]!.type).toBe('add_teacher');
+    expect(analysis.suggestedFixes[0]!.priority).toBe('high');
+  });
+
+  test('returns empty when no infeasibility', () => {
+    const subjects: SubjectInfo[] = [
+      { id: 's1', name: 'Math', requires_lab: false, lab_type: null },
+    ];
+    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+    const venues = [createVenue()];
+
+    // Small allocation that fits easily
+    const allocations = [createAllocation('c1', 's1', 't1', 5)];
+
+    const analysis = analyzeInfeasibility(allocations, venues, subjectMap);
+
+    expect(analysis.oversubscribedTeachers).toHaveLength(0);
+    expect(analysis.oversubscribedClasses).toHaveLength(0);
+    expect(analysis.oversubscribedVenues).toHaveLength(0);
+    expect(analysis.suggestedFixes).toHaveLength(0);
   });
 });

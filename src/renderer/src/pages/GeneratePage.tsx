@@ -13,7 +13,9 @@ import { useToastStore } from '../stores/useToastStore';
 import {
   generateRandomTimetable,
   generateGreedyTimetable,
+  generateBacktrackingTimetable,
   type GenerationResult,
+  type BacktrackingResult,
   type Algorithm,
 } from '../services/timetableEngine';
 import { validateTimetable, type Conflict } from '../services/validator';
@@ -42,7 +44,7 @@ export function GeneratePage() {
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
 
   // Algorithm selection
-  const [algorithm, setAlgorithm] = useState<Algorithm>('greedy');
+  const [algorithm, setAlgorithm] = useState<Algorithm>('backtracking');
 
   useEffect(() => {
     classes.fetchAll();
@@ -102,22 +104,32 @@ export function GeneratePage() {
       }));
 
       // Run the selected algorithm
-      const genResult =
-        algorithm === 'greedy'
-          ? generateGreedyTimetable(
-              timetable.id,
-              rawAllocations,
-              classes.items,
-              venues.items,
-              subjectInfos
-            )
-          : generateRandomTimetable(
-              timetable.id,
-              rawAllocations,
-              classes.items,
-              venues.items,
-              subjectInfos
-            );
+      let genResult: GenerationResult | BacktrackingResult;
+      if (algorithm === 'backtracking') {
+        genResult = generateBacktrackingTimetable(
+          timetable.id,
+          rawAllocations,
+          classes.items,
+          venues.items,
+          subjectInfos
+        );
+      } else if (algorithm === 'greedy') {
+        genResult = generateGreedyTimetable(
+          timetable.id,
+          rawAllocations,
+          classes.items,
+          venues.items,
+          subjectInfos
+        );
+      } else {
+        genResult = generateRandomTimetable(
+          timetable.id,
+          rawAllocations,
+          classes.items,
+          venues.items,
+          subjectInfos
+        );
+      }
 
       setResult(genResult);
 
@@ -191,7 +203,8 @@ export function GeneratePage() {
               disabled={generating}
               className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
             >
-              <option value="greedy">Greedy (Recommended)</option>
+              <option value="backtracking">Backtracking (Best)</option>
+              <option value="greedy">Greedy</option>
               <option value="random">Random</option>
             </select>
           </div>
@@ -207,44 +220,70 @@ export function GeneratePage() {
 
       {/* Generation Stats */}
       {result && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs text-gray-500">Algorithm</p>
-            <p className="text-lg font-bold text-gray-800 capitalize">
-              {result.stats.algorithm}
-            </p>
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-4">
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <p className="text-xs text-gray-500">Algorithm</p>
+              <p className="text-lg font-bold text-gray-800 capitalize">
+                {result.stats.algorithm}
+              </p>
+            </div>
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <p className="text-xs text-gray-500">Total Lessons</p>
+              <p className="text-2xl font-bold text-gray-800">
+                {result.stats.totalLessons}
+              </p>
+            </div>
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <p className="text-xs text-gray-500">Assigned</p>
+              <p className="text-2xl font-bold text-green-600">
+                {result.stats.assignedLessons}
+              </p>
+            </div>
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <p className="text-xs text-gray-500">Unassigned</p>
+              <p className="text-2xl font-bold text-red-600">
+                {result.stats.unassignedLessons}
+              </p>
+            </div>
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <p className="text-xs text-gray-500">Conflicts</p>
+              <p className="text-2xl font-bold text-amber-600">
+                {conflicts.length}
+              </p>
+            </div>
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <p className="text-xs text-gray-500">Time</p>
+              <p className="text-lg font-bold text-gray-800">
+                {result.stats.durationMs.toFixed(0)}ms
+              </p>
+            </div>
           </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs text-gray-500">Total Lessons</p>
-            <p className="text-2xl font-bold text-gray-800">
-              {result.stats.totalLessons}
-            </p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs text-gray-500">Assigned</p>
-            <p className="text-2xl font-bold text-green-600">
-              {result.stats.assignedLessons}
-            </p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs text-gray-500">Unassigned</p>
-            <p className="text-2xl font-bold text-red-600">
-              {result.stats.unassignedLessons}
-            </p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs text-gray-500">Conflicts</p>
-            <p className="text-2xl font-bold text-amber-600">
-              {conflicts.length}
-            </p>
-          </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-xs text-gray-500">Time</p>
-            <p className="text-lg font-bold text-gray-800">
-              {result.stats.durationMs.toFixed(0)}ms
-            </p>
-          </div>
-        </div>
+
+          {/* Backtracking-specific stats */}
+          {result.stats.algorithm === 'backtracking' && 'backtracks' in result.stats && (
+            <div className="grid grid-cols-3 gap-4 mb-6">
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
+                <p className="text-xs text-gray-500">Backtracks</p>
+                <p className="text-lg font-bold text-purple-600">
+                  {(result.stats as BacktrackingResult['stats']).backtracks}
+                </p>
+              </div>
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
+                <p className="text-xs text-gray-500">Max Depth</p>
+                <p className="text-lg font-bold text-purple-600">
+                  {(result.stats as BacktrackingResult['stats']).maxDepthReached}
+                </p>
+              </div>
+              <div className="bg-white border border-gray-200 rounded-lg p-3">
+                <p className="text-xs text-gray-500">Status</p>
+                <p className="text-lg font-bold text-purple-600">
+                  {(result.stats as BacktrackingResult['stats']).timedOut ? 'Timed Out' : 'Complete'}
+                </p>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Conflict Details */}
@@ -279,6 +318,35 @@ export function GeneratePage() {
           </ul>
         </div>
       )}
+
+      {/* Suggested Fixes (Backtracking only) */}
+      {result &&
+        'conflictReport' in result &&
+        (result as BacktrackingResult).conflictReport.infeasibilityAnalysis?.suggestedFixes.length! > 0 && (
+          <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <h3 className="text-sm font-semibold text-blue-800 mb-2">
+              Suggested Fixes
+            </h3>
+            <ul className="space-y-2">
+              {(result as BacktrackingResult).conflictReport.infeasibilityAnalysis?.suggestedFixes.map((fix, i) => (
+                <li key={i} className="text-xs text-blue-700 flex items-start gap-2">
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                      fix.priority === 'high'
+                        ? 'bg-red-100 text-red-700'
+                        : fix.priority === 'medium'
+                          ? 'bg-yellow-100 text-yellow-700'
+                          : 'bg-gray-100 text-gray-700'
+                    }`}
+                  >
+                    {fix.priority}
+                  </span>
+                  <span>{fix.description}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
       {/* View Controls */}
       {entries.length > 0 && (

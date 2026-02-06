@@ -156,22 +156,22 @@
 
 ---
 
-## Iteration 4: Greedy Algorithm with Conflict Avoidance (Week 6-7 - 1 week)
+## Iteration 4: Greedy Algorithm with Conflict Avoidance (Week 6-7 - 1 week) ✅ COMPLETE
 
-**Branch**: `feat/iter-04-greedy-algorithm`
+**Branch**: `feat/iter-01-database-setup` (continued)
 
 ### Algorithm
-- [ ] Implement allocation sorting (most constrained first)
-- [ ] Implement `isSlotValid()` - check constraints before assigning
-- [ ] Implement greedy algorithm in `timetableEngine.ts`
-- [ ] Handle unassigned lessons gracefully
+- [x] Implement allocation sorting (most constrained first - MCV heuristic)
+- [x] Implement `isSlotValid()` - check constraints before assigning
+- [x] Implement greedy algorithm in `timetableEngine.ts`
+- [x] Handle unassigned lessons gracefully
 
 ### Testing
-- [ ] Unit test: Constraint checking for each conflict type
-- [ ] Unit test: Sorting logic
-- [ ] Integration test: Greedy on Maplewood data
-- [ ] Compare: Count conflicts (Random vs Greedy)
-- [ ] Manual: Verify significantly fewer conflicts in grid view
+- [x] Unit test: Constraint checking for each conflict type
+- [x] Unit test: Sorting logic
+- [x] Integration test: Greedy on Maplewood data
+- [x] Compare: Count conflicts (Random vs Greedy)
+- [x] Manual: Verify significantly fewer conflicts in grid view
 
 ### Documentation
 - [ ] Create `docs/iterations/ITER-04-GREEDY.md`
@@ -181,36 +181,36 @@
 
 ---
 
-## Iteration 5: Backtracking Algorithm (Week 7-9 - 1.5 weeks)
+## Iteration 5: Backtracking Algorithm (Week 7-9 - 1.5 weeks) ✅ COMPLETE
 
-**Branch**: `feat/iter-05-backtracking`
+**Branch**: `feat/iter-01-database-setup` (continued)
 
 ### Algorithm
-- [ ] Create `BacktrackingSolver` class
-- [ ] Implement backtracking logic
-- [ ] Add undo mechanism for assignments
-- [ ] Limit backtracking depth (max 3 levels)
-- [ ] Add timeout (max 30 seconds)
-- [ ] Cache valid slots to avoid recalculation
-- [ ] Return stats (time, backtracks, attempts)
+- [x] Create `BacktrackingSolver` class
+- [x] Implement backtracking logic
+- [x] Add undo mechanism for assignments (cloneContext, removeFromContext)
+- [x] Limit backtracking depth (max 3 levels)
+- [x] Add timeout (max 30 seconds)
+- [x] Cache valid slots to avoid recalculation
+- [x] Return stats (time, backtracks, maxDepthReached, timedOut)
 
 ### Graceful Degradation (Impossible Scenarios)
-- [ ] Detect when 100% assignment is impossible
-- [ ] Return best partial solution (maximize assigned lessons)
-- [ ] Generate `ConflictReport` with:
-  - [ ] Unassigned lessons list with reasons
-  - [ ] Oversubscribed teachers (demand > availability)
-  - [ ] Oversubscribed venues (demand > capacity)
-  - [ ] Suggested fixes (add teacher, reduce lessons, etc.)
-- [ ] Implement `analyzeInfeasibility()` helper
-- [ ] Allow user to proceed with partial solution + manual fixes
+- [x] Detect when 100% assignment is impossible
+- [x] Return best partial solution (maximize assigned lessons)
+- [x] Generate `ConflictReport` with:
+  - [x] Unassigned lessons list with reasons
+  - [x] Oversubscribed teachers (demand > availability)
+  - [x] Oversubscribed venues (demand > capacity)
+  - [x] Suggested fixes (add teacher, reduce lessons, etc.)
+- [x] Implement `analyzeInfeasibility()` helper
+- [x] Allow user to proceed with partial solution + manual fixes (UI shows suggested fixes)
 
 ### Testing
-- [ ] Unit test: Backtracking with small dataset
-- [ ] Integration test: Full backtracking on Maplewood
-- [ ] Performance test: Measure generation time (< 30s)
-- [ ] Stress test: Oversubscribed dataset
-- [ ] Compare: Greedy vs Backtracking (count unassigned)
+- [x] Unit test: Backtracking with small dataset
+- [x] Integration test: Full backtracking on Maplewood
+- [x] Performance test: Measure generation time (< 30s)
+- [x] Stress test: Oversubscribed dataset (infeasibility analysis tests)
+- [x] Compare: Greedy vs Backtracking (count unassigned)
 - [ ] Manual: Verify 100% assignment, zero conflicts
 
 ### Documentation
