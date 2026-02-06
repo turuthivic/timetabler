@@ -19,6 +19,13 @@ import {
   type Algorithm,
 } from '../services/timetableEngine';
 import { validateTimetable, type Conflict } from '../services/validator';
+import {
+  exportClassTimetable,
+  exportTeacherTimetable,
+  exportAllClassTimetables,
+  exportAllTeacherTimetables,
+  exportMasterTimetable,
+} from '../services/excelExport';
 import { TimetableGrid } from '../components/TimetableGrid';
 
 type ViewMode = 'class' | 'teacher' | 'master';
@@ -351,47 +358,116 @@ export function GeneratePage() {
       {/* View Controls */}
       {entries.length > 0 && (
         <>
-          <div className="flex items-center gap-4 mb-4 flex-wrap">
-            <div className="flex items-center gap-2">
-              <label className="text-sm font-medium text-gray-700">View:</label>
-              <select
-                value={viewMode}
-                onChange={(e) => setViewMode(e.target.value as ViewMode)}
-                className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
-              >
-                <option value="class">By Class</option>
-                <option value="teacher">By Teacher</option>
-                <option value="master">Master (All)</option>
-              </select>
+          <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
+            <div className="flex items-center gap-4 flex-wrap">
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium text-gray-700">View:</label>
+                <select
+                  value={viewMode}
+                  onChange={(e) => setViewMode(e.target.value as ViewMode)}
+                  className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
+                >
+                  <option value="class">By Class</option>
+                  <option value="teacher">By Teacher</option>
+                  <option value="master">Master (All)</option>
+                </select>
+              </div>
+
+              {viewMode === 'class' && (
+                <select
+                  value={selectedClassId}
+                  onChange={(e) => setSelectedClassId(e.target.value)}
+                  className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
+                >
+                  {classes.items.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {getClassLabel(c)}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {viewMode === 'teacher' && (
+                <select
+                  value={selectedTeacherId}
+                  onChange={(e) => setSelectedTeacherId(e.target.value)}
+                  className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
+                >
+                  {teachers.items.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {getTeacherLabel(t)}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
-            {viewMode === 'class' && (
-              <select
-                value={selectedClassId}
-                onChange={(e) => setSelectedClassId(e.target.value)}
-                className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
-              >
-                {classes.items.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {getClassLabel(c)}
-                  </option>
-                ))}
-              </select>
-            )}
+            {/* Export Buttons */}
+            <div className="flex items-center gap-2">
+              {viewMode === 'class' && (
+                <>
+                  <button
+                    onClick={() => {
+                      const cls = classes.items.find((c) => c.id === selectedClassId);
+                      if (cls) {
+                        exportClassTimetable(entries, selectedClassId, getClassLabel(cls));
+                        addToast('Exported class timetable to Excel');
+                      }
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-md hover:bg-green-100"
+                  >
+                    Export This Class
+                  </button>
+                  <button
+                    onClick={() => {
+                      exportAllClassTimetables(entries, classes.items);
+                      addToast('Exported all class timetables to Excel');
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-md hover:bg-green-100"
+                  >
+                    Export All Classes
+                  </button>
+                </>
+              )}
 
-            {viewMode === 'teacher' && (
-              <select
-                value={selectedTeacherId}
-                onChange={(e) => setSelectedTeacherId(e.target.value)}
-                className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
-              >
-                {teachers.items.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {getTeacherLabel(t)}
-                  </option>
-                ))}
-              </select>
-            )}
+              {viewMode === 'teacher' && (
+                <>
+                  <button
+                    onClick={() => {
+                      const teacher = teachers.items.find((t) => t.id === selectedTeacherId);
+                      if (teacher) {
+                        exportTeacherTimetable(entries, selectedTeacherId, teacher.name);
+                        addToast('Exported teacher timetable to Excel');
+                      }
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-md hover:bg-green-100"
+                  >
+                    Export This Teacher
+                  </button>
+                  <button
+                    onClick={() => {
+                      exportAllTeacherTimetables(entries, teachers.items);
+                      addToast('Exported all teacher timetables to Excel');
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-md hover:bg-green-100"
+                  >
+                    Export All Teachers
+                  </button>
+                </>
+              )}
+
+              {viewMode === 'master' && (
+                <button
+                  onClick={() => {
+                    exportMasterTimetable(entries);
+                    addToast('Exported master timetable to Excel');
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-md hover:bg-green-100"
+                >
+                  Export Master Timetable
+                </button>
+              )}
+            </div>
           </div>
 
           <TimetableGrid
