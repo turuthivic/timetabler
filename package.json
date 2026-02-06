@@ -5,18 +5,21 @@
   "main": "dist/main/index.js",
   "private": true,
   "scripts": {
-    "dev": "concurrently \"bun run dev:renderer\" \"bun run dev:electron\"",
+    "postinstall": "electron-rebuild -f -w better-sqlite3 || true",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "rebuild:node": "npm rebuild better-sqlite3",
+    "dev": "npm run rebuild:electron && concurrently \"npm run dev:renderer\" \"npm run dev:electron\"",
     "dev:renderer": "vite",
     "dev:main": "tsc -p tsconfig.main.json",
-    "dev:electron": "bun run dev:main && wait-on http://localhost:5173 && NODE_ENV=development electron .",
-    "build": "tsc -p tsconfig.main.json && vite build",
-    "build:electron": "bun run build && electron-builder",
-    "test": "vitest run",
-    "test:watch": "vitest --watch",
+    "dev:electron": "npm run dev:main && wait-on http://localhost:5173 && NODE_ENV=development electron .",
+    "build": "npm run rebuild:electron && tsc -p tsconfig.main.json && vite build",
+    "build:electron": "npm run build && electron-builder",
+    "test": "npm run rebuild:node && vitest run",
+    "test:watch": "npm run rebuild:node && vitest --watch",
     "lint": "eslint . --ext .ts,.tsx",
     "format": "prettier --write \"src/**/*.{ts,tsx,json,css}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,json,css}\"",
-    "seed": "tsx scripts/seed-database.ts"
+    "seed": "npm run rebuild:node && tsx scripts/seed-database.ts"
   },
   "dependencies": {
     "better-sqlite3": "^12.6.2",
@@ -26,8 +29,8 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.0.3",
     "@types/better-sqlite3": "^7.6.13",
-    "@types/bun": "^1.3.7",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@typescript-eslint/eslint-plugin": "^8.20.0",

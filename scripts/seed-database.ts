@@ -468,7 +468,12 @@ export function seedDatabase(dbPath: string): SeedData {
 // CLI entrypoint
 // ──────────────────────────────────────────────
 
-if (import.meta.main) {
+// Run when executed directly (works with both bun and tsx)
+const isMain = import.meta.url === `file://${process.argv[1]}` ||
+               (typeof require !== 'undefined' && require.main === module) ||
+               process.argv[1]?.endsWith('seed-database.ts');
+
+if (isMain) {
   const dbPathArg = process.argv.indexOf('--db-path');
   const dbPath =
     dbPathArg !== -1

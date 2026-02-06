@@ -846,10 +846,12 @@
 
 ## Notes
 
-- Use `bun install` for dependencies
-- Use `bun run dev` to start development
-- Use `better-sqlite3` (Node.js/Electron-compatible; run scripts with `tsx` not `bun`)
-- Use `vitest` for testing (not `bun test`)
+- Use `npm install` for dependencies (not Bun — Electron native modules require consistent Node version)
+- Use `npm run dev` to start development
+- Use `better-sqlite3` (Node.js/Electron-compatible; run scripts with `tsx`)
+- Use `vitest` for testing
+- `postinstall` script auto-rebuilds native modules for Electron
+- `npm run seed` rebuilds for Node first, then seeds
 - Each iteration is 1-2 weeks
 - Test thoroughly before merging to main
 - Document everything
