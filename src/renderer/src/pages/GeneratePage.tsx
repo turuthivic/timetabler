@@ -3,7 +3,6 @@ import type {
   TimetableEntryView,
   SchoolClass,
   Teacher,
-  Subject,
 } from '../../../shared/types';
 import { useClassStore } from '../stores/useClassStore';
 import { useSubjectStore } from '../stores/useSubjectStore';
@@ -13,7 +12,9 @@ import { useAllocationStore } from '../stores/useAllocationStore';
 import { useToastStore } from '../stores/useToastStore';
 import {
   generateRandomTimetable,
+  generateGreedyTimetable,
   type GenerationResult,
+  type Algorithm,
 } from '../services/timetableEngine';
 import { validateTimetable, type Conflict } from '../services/validator';
 import { TimetableGrid } from '../components/TimetableGrid';
@@ -33,12 +34,15 @@ export function GeneratePage() {
   const [entries, setEntries] = useState<TimetableEntryView[]>([]);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [conflictSlots, setConflictSlots] = useState<Set<string>>(new Set());
-  const [timetableId, setTimetableId] = useState<string | null>(null);
+  const [_timetableId, setTimetableId] = useState<string | null>(null);
 
   // View controls
   const [viewMode, setViewMode] = useState<ViewMode>('class');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
+
+  // Algorithm selection
+  const [algorithm, setAlgorithm] = useState<Algorithm>('greedy');
 
   useEffect(() => {
     classes.fetchAll();
@@ -89,18 +93,31 @@ export function GeneratePage() {
       // Get raw allocations (not the view) for the engine
       const rawAllocations = await api.allocations.getAll();
 
-      // Run the random assignment
-      const genResult = generateRandomTimetable(
-        timetable.id,
-        rawAllocations,
-        classes.items,
-        venues.items,
-        subjects.items.map((s) => ({
-          id: s.id,
-          requires_lab: s.requires_lab,
-          lab_type: s.lab_type,
-        }))
-      );
+      // Prepare subjects with name for scoring
+      const subjectInfos = subjects.items.map((s) => ({
+        id: s.id,
+        name: s.name,
+        requires_lab: s.requires_lab,
+        lab_type: s.lab_type,
+      }));
+
+      // Run the selected algorithm
+      const genResult =
+        algorithm === 'greedy'
+          ? generateGreedyTimetable(
+              timetable.id,
+              rawAllocations,
+              classes.items,
+              venues.items,
+              subjectInfos
+            )
+          : generateRandomTimetable(
+              timetable.id,
+              rawAllocations,
+              classes.items,
+              venues.items,
+              subjectInfos
+            );
 
       setResult(genResult);
 
@@ -142,7 +159,7 @@ export function GeneratePage() {
     } finally {
       setGenerating(false);
     }
-  }, [allocations.items, classes.items, venues.items, subjects.items, addToast]);
+  }, [allocations.items, classes.items, venues.items, subjects.items, addToast, algorithm]);
 
   const filterId =
     viewMode === 'class'
@@ -165,18 +182,38 @@ export function GeneratePage() {
             Generate and view timetables
           </p>
         </div>
-        <button
-          onClick={handleGenerate}
-          disabled={generating || allocations.items.length === 0}
-          className="px-5 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
-        >
-          {generating ? 'Generating...' : 'Generate Timetable'}
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium text-gray-700">Algorithm:</label>
+            <select
+              value={algorithm}
+              onChange={(e) => setAlgorithm(e.target.value as Algorithm)}
+              disabled={generating}
+              className="px-3 py-1.5 border border-gray-300 rounded-md text-sm"
+            >
+              <option value="greedy">Greedy (Recommended)</option>
+              <option value="random">Random</option>
+            </select>
+          </div>
+          <button
+            onClick={handleGenerate}
+            disabled={generating || allocations.items.length === 0}
+            className="px-5 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
+          >
+            {generating ? 'Generating...' : 'Generate Timetable'}
+          </button>
+        </div>
       </div>
 
       {/* Generation Stats */}
       {result && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+          <div className="bg-white border border-gray-200 rounded-lg p-4">
+            <p className="text-xs text-gray-500">Algorithm</p>
+            <p className="text-lg font-bold text-gray-800 capitalize">
+              {result.stats.algorithm}
+            </p>
+          </div>
           <div className="bg-white border border-gray-200 rounded-lg p-4">
             <p className="text-xs text-gray-500">Total Lessons</p>
             <p className="text-2xl font-bold text-gray-800">
@@ -199,6 +236,12 @@ export function GeneratePage() {
             <p className="text-xs text-gray-500">Conflicts</p>
             <p className="text-2xl font-bold text-amber-600">
               {conflicts.length}
+            </p>
+          </div>
+          <div className="bg-white border border-gray-200 rounded-lg p-4">
+            <p className="text-xs text-gray-500">Time</p>
+            <p className="text-lg font-bold text-gray-800">
+              {result.stats.durationMs.toFixed(0)}ms
             </p>
           </div>
         </div>
